@@ -1,0 +1,131 @@
+service: taller-gateway
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: us-east-1
+  stage: ${opt:stage, 'local'}
+  environment:
+    STAGE: ${self:provider.stage}
+    JWT_SECRET: ${ssm:/taller-gateway/${self:provider.stage}/JWT_SECRET}
+    CORS_ORIGINS: ${file(./config/config-${self:provider.stage}.json):CORS_ORIGINS}
+  apiGateway:
+    usagePlan:
+      - freeTier:
+          quota:
+            limit: 1000
+            offset: 0
+            period: MONTH
+          throttle:
+            burstLimit: 200
+            rateLimit: 100
+    apiKeys:
+      - freeTier:
+          - ${self:provider.stage}-AmazonLite-DefaultKey
+  iamRoleStatements:
+    - Effect: Allow
+      Action:
+        - logs:CreateLogGroup
+        - logs:CreateLogStream
+        - logs:PutLogEvents
+      Resource: "*"
+
+functions:
+  ping:
+    handler: src/handlers/ping.handler
+    name: taller-${self:provider.stage}-Gateway-ping
+    events:
+      - http:
+          path: /gateway/ping
+          method: get
+          cors:
+            origin: "*"
+            headers:
+              - Content-Type
+              - Authorization
+              - X-Api-Key
+              - X-Amz-Date
+              - X-Amz-Security-Token
+  authorizer:
+    handler: src/handlers/authorizer.authorizer
+    name: taller-${self:provider.stage}-Authorizer
+
+resources:
+  Resources:
+    MainAuthorizer:
+      Type: AWS::ApiGateway::Authorizer
+      Properties:
+        Name: taller-authorizer-${self:provider.stage}
+        RestApiId:
+          Ref: ApiGatewayRestApi
+        Type: TOKEN
+        IdentitySource: method.request.header.Authorization
+        AuthorizerUri:
+          Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerLambdaFunction.Arn}/invocations
+        AuthorizerResultTtlInSeconds: 300
+
+    AuthorizerLambdaPermission:
+      Type: AWS::Lambda::Permission
+      Properties:
+        FunctionName: { Fn::GetAtt: [AuthorizerLambdaFunction, Arn] }
+        Action: lambda:InvokeFunction
+        Principal: apigateway.amazonaws.com
+        SourceArn:
+          Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGatewayRestApi}/authorizers/*
+
+    GatewayResponseUnauthorized:
+      Type: AWS::ApiGateway::GatewayResponse
+      Properties:
+        ResponseType: UNAUTHORIZED
+        StatusCode: 401
+        RestApiId:
+          Ref: ApiGatewayRestApi
+        ResponseTemplates:
+          application/json: '{"message": "Unauthorized"}'
+        ResponseParameters:
+          gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+          gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+
+    GatewayResponseDenied:
+      Type: AWS::ApiGateway::GatewayResponse
+      Properties:
+        ResponseType: ACCESS_DENIED
+        StatusCode: 403
+        RestApiId:
+          Ref: ApiGatewayRestApi
+        ResponseTemplates:
+          application/json: '{"message": "Access Denied"}'
+        ResponseParameters:
+          gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+          gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+
+    GatewayResponseDefault5XX:
+      Type: AWS::ApiGateway::GatewayResponse
+      Properties:
+        ResponseType: DEFAULT_5XX
+        StatusCode: 500
+        RestApiId:
+          Ref: ApiGatewayRestApi
+        ResponseTemplates:
+          application/json: '{"message": "Client Error"}'
+        ResponseParameters:
+          gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+          gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+
+  Outputs:
+    MainRestApiId:
+      Value:
+        Ref: ApiGatewayRestApi
+      Export: 
+        Name: MainRestApiId-${self:provider.stage}
+    MainRestApiRootResourceId:
+      Value:
+        Fn::GetAtt: [ApiGatewayRestApi, RootResourceId]
+      Export: 
+        Name: MainRestApiRootResourceId-${self:provider.stage}
+    MainAuthorizerId:
+      Value:
+        Ref: MainAuthorizer
+      Export: 
+        Name: MainAuthorizerId-${self:provider.stage}

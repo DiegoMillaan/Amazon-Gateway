@@ -1,0 +1,24 @@
+{
+  "name": "taller-aws",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "deploy:local": "serverless deploy --stage local --aws-profile serverless-user-personal",
+    "remove:local": "serverless remove --stage local --aws-profile serverless-user-personal"
+  },
+  "dependencies": {
+    "jsonwebtoken": "^9.0.3"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.161",
+    "@types/jsonwebtoken": "^9.0.10",
+    "aws-lambda": "^1.0.7",
+    "typescript": "^6.0.3"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

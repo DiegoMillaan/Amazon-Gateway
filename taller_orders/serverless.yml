@@ -1,0 +1,121 @@
+service: taller-orders
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  stage: ${opt:stage, 'local'}
+  region: us-east-1
+  profile: serverless-user-personal
+  apiGateway:
+    restApiId:
+      'Fn::ImportValue': MainRestApiId-${self:provider.stage}
+    restApiRootResourceId:
+      'Fn::ImportValue': MainRestApiRootResourceId-${self:provider.stage}
+  environment:
+    STAGE: ${self:provider.stage}
+    ORDERS_TABLE: ${self:service}-${self:provider.stage}-orders-table
+    JWT_SECRET: ${ssm:/taller-gateway/${self:provider.stage}/JWT_SECRET}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Scan
+            - dynamodb:Query
+            - dynamodb:DescribeTable
+          Resource: 
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.ORDERS_TABLE}"
+            - "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.ORDERS_TABLE}/index/*"
+        - Effect: Allow
+          Action:
+            - lambda:InvokeFunction
+          Resource: "arn:aws:lambda:${self:provider.region}:*:function:taller-products-${self:provider.stage}-*"
+
+functions:
+  createOrder:
+    handler: src/handlers/createOrder.createOrder
+    events:
+      - http:
+          path: /orders
+          method: post
+          cors: true
+          authorizer:
+            type: CUSTOM
+            authorizerId:
+              'Fn::ImportValue': MainAuthorizerId-${self:provider.stage}
+
+  getOrder:
+    handler: src/handlers/getOrder.getOrder
+    events:
+      - http:
+          path: /orders/{id}
+          method: get
+          cors: true
+          authorizer:
+            type: CUSTOM
+            authorizerId:
+              'Fn::ImportValue': MainAuthorizerId-${self:provider.stage}
+
+  listOrdersByUserId:
+    handler: src/handlers/listOrdersByUserId.listOrdersByUserId
+    events:
+      - http:
+          path: /orders/user/{userId}
+          method: get
+          cors: true
+          authorizer:
+            type: CUSTOM
+            authorizerId:
+              'Fn::ImportValue': MainAuthorizerId-${self:provider.stage}
+
+  confirmOrder:
+    handler: src/handlers/confirmOrder.confirmOrder
+    events:
+      - http:
+          path: /orders/{id}/confirm
+          method: post
+          cors: true
+          authorizer:
+            type: CUSTOM
+            authorizerId:
+              'Fn::ImportValue': MainAuthorizerId-${self:provider.stage}
+
+  cancelOrder:
+    handler: src/handlers/cancelOrder.cancelOrder
+    events:
+      - http:
+          path: /orders/{id}/cancel
+          method: post
+          cors: true
+          authorizer:
+            type: CUSTOM
+            authorizerId:
+              'Fn::ImportValue': MainAuthorizerId-${self:provider.stage}
+
+resources:
+  Resources:
+    OrdersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.ORDERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: orderId
+            AttributeType: S
+          - AttributeName: userId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: orderId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: userOrdersIndex
+            KeySchema:
+              - AttributeName: userId
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
