@@ -1,2 +1,6 @@
 node_modules/
 .serverless/
+taller_notify/
+taller_orders/
+taller_products/
+taller_users/
