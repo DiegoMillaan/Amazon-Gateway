@@ -1,4 +1,3 @@
-// 1. Importamos la función withCors
 import { withCors } from '../common/cors';
 import * as crypto from 'crypto';
 import { dynamo } from '../lib/dynamodb';
@@ -7,7 +6,6 @@ import { badRequest, created, internalError } from '../lib/response';
 import { invokeLambda } from '../lib/lambdaInvoke';
 import { Order, OrderItem } from '../types/order';
 
-// 2. Quitamos el export y renombramos la función
 const createOrderHandler = async (event: any) => {
     try {
         const userId = event.requestContext?.authorizer?.userId;
@@ -19,13 +17,11 @@ const createOrderHandler = async (event: any) => {
         let total = 0;
         const resolvedItems: OrderItem[] = [];
 
-        // Validamos cada producto con el módulo de productos
         for (const item of items) {
             if (!item.productId || !item.quantity || item.quantity <= 0) {
                 return badRequest('Items inválidos');
             }
 
-            // Invocamos la lambda getProduct del otro microservicio
             const productResponse = await invokeLambda('taller-products-local-getProduct', null, { id: item.productId });
             
             if (!productResponse || productResponse.statusCode !== 200) {
@@ -38,7 +34,6 @@ const createOrderHandler = async (event: any) => {
                 return badRequest(`Stock insuficiente para el producto ${productData.name}`);
             }
 
-            // Invocamos la lambda updateStock para restar el inventario
             const stockUpdate = await invokeLambda('taller-products-local-updateStock', { quantity: item.quantity }, { id: item.productId });
             
             if (!stockUpdate || stockUpdate.statusCode !== 200) {
@@ -68,11 +63,24 @@ const createOrderHandler = async (event: any) => {
             Item: newOrder
         }));
 
+        await dynamo.send(new PutCommand({
+            TableName: process.env.ORDERS_TABLE,
+            Item: newOrder
+        }));
+
+        try {
+            await invokeLambda(`taller-notify-prod-notifyPurchase`, { 
+                userId: userId, 
+                orderId: newOrder.orderId 
+            });
+            console.log("Notificación enviada con éxito al usuario:", userId);
+        } catch (notifyError) {
+            console.error("Error al intentar enviar la notificación:", notifyError);
+        }
         return created({ message: "Orden creada", order: newOrder });
     } catch (error) {
         return internalError('Error al crear la orden');
     }
 };
 
-// 3. Exportamos la función envuelta con CORS
 export const createOrder = withCors(createOrderHandler);

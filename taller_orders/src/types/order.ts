@@ -9,7 +9,7 @@ export interface Order {
     userId: string;
     items: OrderItem[];
     total: number;
-    status: string; // "pending", "confirmed", "canceled"
+    status: string;
     createdAt: string;
     updatedAt: string;
 }

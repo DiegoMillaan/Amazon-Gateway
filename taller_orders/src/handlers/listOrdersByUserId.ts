@@ -1,10 +1,8 @@
-// 1. Importamos la función withCors
 import { withCors } from '../common/cors';
 import { dynamo } from '../lib/dynamodb';
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { forbidden, ok, internalError } from '../lib/response';
 
-// 2. Quitamos el export y renombramos la función
 const listOrdersByUserIdHandler = async (event: any) => {
     try {
         const userId = event.pathParameters?.userId;
@@ -25,5 +23,4 @@ const listOrdersByUserIdHandler = async (event: any) => {
     }
 };
 
-// 3. Exportamos la función envuelta con CORS
 export const listOrdersByUserId = withCors(listOrdersByUserIdHandler);
